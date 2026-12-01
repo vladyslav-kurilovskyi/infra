@@ -1,10 +1,7 @@
 # infra
 
-Terraform that deploys version `0.0.1` of the
-[nextjs-version-app chart](https://github.com/vladyslav-kurilovskyi/helm-charts) into the `dev`
-namespace on a local k3s cluster. The chart runs the
-[nextjs-version-app](https://github.com/vladyslav-kurilovskyi/nextjs-version-app) image and
-exposes it through the k3s Traefik ingress.
+Terraform that deploys version `0.0.1` of the nextjs-version-app Helm chart into the `dev`
+namespace on a local k3s cluster and exposes it through the k3s Traefik ingress.
 
 Terraform creates two resources: the `dev` namespace and a Helm release `web` pulled from
 `oci://ghcr.io/vladyslav-kurilovskyi/charts`. The chart is public, so no registry login is needed.
@@ -75,3 +72,10 @@ terraform destroy -var-file=dev.tfvars
 - State is local and gitignored. A shared setup would use a remote backend with locking.
 - If the `dev` namespace already exists, apply fails with "already exists". Import it with
   `terraform import kubernetes_namespace_v1.dev dev` or delete it first.
+
+## Related repos
+
+- [nextjs-version-app](https://github.com/vladyslav-kurilovskyi/nextjs-version-app): the app and
+  its container image.
+- [helm-charts](https://github.com/vladyslav-kurilovskyi/helm-charts): the chart this repo
+  deploys.
