@@ -10,7 +10,7 @@ spec:
   source:
     repoURL: ghcr.io/vladyslav-kurilovskyi/charts
     chart: nextjs-version-app
-    targetRevision: 0.0.1
+    targetRevision: 0.0.2
     helm:
       releaseName: web
       valuesObject:
