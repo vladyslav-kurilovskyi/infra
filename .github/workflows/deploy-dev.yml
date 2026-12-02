@@ -1,0 +1,59 @@
+name: deploy-dev
+
+on:
+  repository_dispatch:
+    types: [chart-released]
+  workflow_dispatch:
+    inputs:
+      chart_version:
+        description: Chart version to deploy to dev, for example 0.0.2
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      MANIFEST: apps/dev/nextjs-version-app.yaml
+      CHART_VERSION: ${{ github.event.client_payload.chart_version || inputs.chart_version }}
+    steps:
+      - name: Validate chart version
+        run: |
+          if [[ ! "$CHART_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::chart_version '$CHART_VERSION' is not X.Y.Z"
+            exit 1
+          fi
+
+      # Check out main rather than the event SHA so queued runs start from the latest commit.
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+
+      - name: Set targetRevision
+        id: update
+        run: |
+          sed -i -E "s/^(    targetRevision: ).*/\1${CHART_VERSION}/" "$MANIFEST"
+          grep -qE "^    targetRevision: ${CHART_VERSION//./\\.}$" "$MANIFEST"
+          if git diff --quiet; then
+            echo "dev already runs chart $CHART_VERSION"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit and push
+        if: steps.update.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore(dev): deploy chart $CHART_VERSION"
+          git push origin HEAD:main
