@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nextjs-version-app-dev
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: ghcr.io/vladyslav-kurilovskyi/charts
+    chart: nextjs-version-app
+    targetRevision: 0.0.1
+    helm:
+      releaseName: web
+      valuesObject:
+        ingress:
+          enabled: true
+          className: traefik
+          path: /
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
