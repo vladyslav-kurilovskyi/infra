@@ -1,2 +1,1 @@
-namespace     = "dev"
-chart_version = "0.0.1"
+namespace = "dev"

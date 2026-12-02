@@ -12,15 +12,5 @@ variable "kube_context" {
 
 variable "namespace" {
   type        = string
-  description = "Namespace to create and deploy the release into."
-}
-
-variable "chart_version" {
-  type        = string
-  description = "Version of the nextjs-version-app chart to deploy."
-
-  validation {
-    condition     = can(regex("^\\d+\\.\\d+\\.\\d+$", var.chart_version))
-    error_message = "chart_version must be in X.Y.Z form, for example 0.0.1."
-  }
+  description = "Namespace Argo CD deploys the app into."
 }
