@@ -1,10 +1,31 @@
 # infra
 
-Terraform that deploys version `0.0.1` of the nextjs-version-app Helm chart into the `dev`
-namespace on a local k3s cluster and exposes it through the k3s Traefik ingress.
+Runs the nextjs-version-app Helm chart in namespace `dev` on a local k3s cluster with Argo CD.
 
-Terraform creates two resources: the `dev` namespace and a Helm release `web` pulled from
-`oci://ghcr.io/vladyslav-kurilovskyi/charts`. The chart is public, so no registry login is needed.
+- `terraform/` bootstraps the platform: namespace `dev`, Argo CD, a repository entry for the
+  public chart registry `ghcr.io/vladyslav-kurilovskyi/charts`, and a root Application.
+- `apps/dev/` holds the Argo CD Applications that the root Application syncs. The chart version
+  running in `dev` is the `targetRevision` in `apps/dev/nextjs-version-app.yaml`.
+
+The first commit of `apps/dev/` pins chart `0.0.1`, deployed into `dev` by the IaC bootstrap.
+Later versions are set only by the release flow below.
+
+## Release flow
+
+1. A push to `main` in
+   [nextjs-version-app](https://github.com/vladyslav-kurilovskyi/nextjs-version-app) bumps the app
+   version, publishes the image, tags it, and notifies `helm-charts`.
+2. [helm-charts](https://github.com/vladyslav-kurilovskyi/helm-charts) sets `appVersion`, bumps
+   the chart version, publishes the chart, tags it, and notifies this repo. A chart change pushed
+   to `helm-charts` starts here.
+3. The `deploy-dev` workflow in this repo receives the `chart-released` event, sets
+   `targetRevision` to the new chart version, and commits
+   `chore(dev): deploy chart X.Y.Z` as `github-actions[bot]`.
+4. Argo CD polls this repo every 30 seconds, picks up the commit, and syncs `dev`.
+
+This repo needs no extra secret: it only receives events and pushes with the built-in
+`GITHUB_TOKEN`. To redeploy a published chart version by hand, run the workflow with
+`gh workflow run deploy-dev.yml -f chart_version=X.Y.Z`.
 
 ## Prerequisites
 
@@ -29,7 +50,14 @@ The providers read `~/.kube/config` with context `default`. Override with
 cd terraform
 terraform init
 terraform apply -var-file=dev.tfvars
+kubectl -n argocd get applications
 ```
+
+Both `root` and `nextjs-version-app-dev` should become `Synced` and `Healthy` within a minute or
+two.
+
+On WSL2, pods cannot reach the internet through the host NAT, so the Argo CD repo server runs on
+the host network (ports 18081 and 18084) to fetch from GitHub and GHCR.
 
 ## Verify
 
@@ -37,35 +65,37 @@ terraform apply -var-file=dev.tfvars
 curl -s "$(terraform output -raw app_url)/api/version" | jq
 ```
 
-Expected: `app.version` is `0.1.0`, `chart.name` is `nextjs-version-app`, `chart.version` is
-`0.0.1`. For example:
+or through a port-forward:
 
-```console
-$ curl -s http://192.168.100.53/api/version
-{"app":{"name":"nextjs-version-app","version":"0.1.0"},"nextjs":{"version":"16.4.6"},"chart":{"name":"nextjs-version-app","version":"0.0.1"}}
+```bash
+kubectl -n dev port-forward svc/web-nextjs-version-app 8080:80
+curl -s http://127.0.0.1:8080/api/version | jq
 ```
+
+`/api/version` reports the app version and the chart version from `apps/dev/`.
 
 `app_url` is the Traefik LoadBalancer IP, which on WSL2 is the first address from `hostname -I`.
 `http://localhost` does not reach the k3s ingress on WSL2.
 
-## Upgrade
-
-Change `chart_version` in `dev.tfvars`, then:
+## Argo CD UI
 
 ```bash
-terraform plan -var-file=dev.tfvars
-terraform apply -var-file=dev.tfvars
+terraform output -raw argocd_admin_password | bash
+kubectl -n argocd port-forward svc/argocd-server 8081:443
 ```
 
-The plan shows one in-place change to `helm_release.nextjs_version_app`. A version that is not
-published fails at plan time. A release that does not become ready within 3 minutes is rolled back
-(`atomic = true`), so the previous version keeps running.
+Open `https://localhost:8081` and log in as `admin` with the printed password. The certificate is
+self-signed. The UI is not exposed outside the machine.
 
 ## Teardown
 
 ```bash
+kubectl -n argocd delete application root --wait
 terraform destroy -var-file=dev.tfvars
 ```
+
+Deleting `root` first lets the Argo CD finalizers remove the dev Application and its resources
+while Argo CD is still running.
 
 ## Notes
 
